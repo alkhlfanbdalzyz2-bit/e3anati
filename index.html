@@ -2,6 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src 'none'; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; media-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>الإدارة المالية</title>
 <meta name="description" content="الإدارة المالية: تطبيق مجاني للطلبة والموظفين لتوزيع الإعانة أو الراتب على خانات واضحة بالدينار الكويتي. بياناتك تبقى في جهازك.">
@@ -442,7 +444,16 @@ function defaultState(){
     nextPayday:addMonths(t, 1), commitments:[], cats:buildCats('student'), autoSplit:true,
     cycle:{id:uid(), start:t, paid:{}, skip:{}}, cycles:[], expenses:[], incomes:[], vault:[], goals:[]};
 }
+/* أي بيانات جاية من ملف أو رابط: نشيل منها رموز HTML عشان ما تتحول لكود */
+const TEXT_KEYS = /^(name|note|title|text)$/;
+function cleanDeep(v, k){
+  if (typeof v === 'string') return v.replace(TEXT_KEYS.test(k) ? /[<>]/g : /[<>"'`&;]/g, '');
+  if (Array.isArray(v)) return v.map(x => cleanDeep(x, k));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([a]) => a !== '__proto__').map(([a, b]) => [a.replace(/[<>"'`&]/g, ''), cleanDeep(b, a)]));
+  return v;
+}
 function normalize(s){
+  s = cleanDeep(s, '');
   const d = defaultState();
   if (!s || typeof s !== 'object') return d;
   const o = Object.assign({}, d, s);
@@ -1044,9 +1055,10 @@ function sendToManhaji(target){
   if (!to) return;
   try {
     const u = new URL(to);
-    if (/(^|\.)netlify\.app$/.test(u.hostname) || /abuomar/.test(u.hostname)) {
-      if (localStorage.getItem(KEY)) sendToManhaji(u.origin);
-      else toast('ما فيه بيانات بهالجهاز تنتقل');
+    // موقع «منهجي» ونسخ تجربته بس، وبعد موافقة: البيانات المالية ما تنرسل لأي عنوان ثاني
+    if (u.protocol === 'https:' && !u.port && /^(deploy-preview-\d+--)?life-os-abuomar\.netlify\.app$/.test(u.hostname)) {
+      if (!localStorage.getItem(KEY)) toast('ما فيه بيانات بهالجهاز تنتقل');
+      else askConfirm('نقل البيانات', 'تنتقل بياناتك المالية من هالجهاز لموقع «منهجي». نكمل؟', 'انقلها', () => sendToManhaji(u.origin));
     }
   } catch(e){}
 })();
